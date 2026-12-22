@@ -57,22 +57,22 @@ class LynxClient:
                 {"op": operation, "args": args or {}}, ensure_ascii=False, allow_nan=False, separators=(",", ":")
             ).encode("utf-8")
         except ValueError as error:
-            raise LynxError(f"Arguments impossibles à encoder en JSON : {error}", "invalid") from None
+            raise LynxError(f"Arguments cannot be encoded as JSON: {error}", "invalid") from None
         if len(request) > MAX_MESSAGE:
-            raise LynxError("Requête de plus de 1 Mio : la découper en plusieurs opérations.", "limit")
+            raise LynxError("Request larger than 1 MiB: split it into several operations.", "limit")
 
         record = self._locate()
         try:
             connection = socket.create_connection(("127.0.0.1", record.port), CONNECT_TIMEOUT)
         except OSError:
-            raise LynxError("Connexion à LYNX impossible. Rien n'a été envoyé.", "connection") from None
+            raise LynxError("Cannot connect to LYNX. Nothing was sent.", "connection") from None
         with connection:
             lines = _Lines(connection)
             try:
                 _authenticate(connection, lines, record.token)
             except OSError:
                 raise LynxError(
-                    "LYNX n'a pas terminé la poignée de main. Rien n'a été envoyé.", "connection"
+                    "LYNX did not complete the handshake. Nothing was sent.", "connection"
                 ) from None
             try:
                 connection.settimeout(HANDSHAKE_TIMEOUT)
@@ -81,17 +81,17 @@ class LynxClient:
             except (OSError, ValueError):
                 if writes:
                     raise LynxError(
-                        "La réponse de LYNX s'est perdue : la modification a peut-être été appliquée. "
-                        "Relire le projet avant toute autre écriture, sans la renvoyer à l'aveugle.",
+                        "The response from LYNX was lost: the change may have been applied. Read the project "
+                        "again before any other write, and do not blindly resend this one.",
                         "uncertain",
                         uncertain=True,
                     ) from None
-                raise LynxError("La réponse de LYNX s'est perdue pendant une lecture.", "connection") from None
+                raise LynxError("The response from LYNX was lost during a read.", "connection") from None
 
         if response.get("ok") is True and isinstance(response.get("result"), dict):
             return response["result"]
         raise LynxError(
-            str(response.get("error", "Réponse inattendue de LYNX.")),
+            str(response.get("error", "Unexpected response from LYNX.")),
             str(response.get("code", "failed")),
             # Une réponse d'écriture sans verdict clair est traitée comme incertaine.
             uncertain=writes and response.get("uncertain", True) is not False,
@@ -111,17 +111,17 @@ class _Lines:
         while (end := self._pending.find(b"\n", searched)) < 0:
             searched = len(self._pending)
             if searched > limit:
-                raise ValueError("trame trop longue")
+                raise ValueError("frame too long")
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError
             self._connection.settimeout(remaining)
             chunk = self._connection.recv(65536)
             if not chunk:
-                raise ConnectionError("connexion fermée")
+                raise ConnectionError("connection closed")
             self._pending += chunk
         if end > limit:
-            raise ValueError("trame trop longue")
+            raise ValueError("frame too long")
         line = bytes(self._pending[:end])
         del self._pending[: end + 1]
         return line
@@ -131,9 +131,9 @@ def _parse(line: bytes) -> dict[str, Any]:
     try:
         value = json.loads(line.decode("utf-8"))
     except RecursionError:
-        raise ValueError("JSON trop imbriqué") from None
+        raise ValueError("JSON nested too deeply") from None
     if not isinstance(value, dict):
-        raise ValueError("objet JSON attendu")
+        raise ValueError("JSON object expected")
     return value
 
 
@@ -144,7 +144,7 @@ def _proof(token: str, role: str, client_nonce: str, server_nonce: str) -> str:
 
 def _authenticate(connection: socket.socket, lines: _Lines, token: str) -> None:
     refused = LynxError(
-        "L'interlocuteur n'a pas prouvé qu'il est bien LYNX. Rien ne lui a été envoyé.", "authentication"
+        "The other end did not prove that it is LYNX. No request was sent.", "authentication"
     )
 
     def send(frame: dict[str, str]) -> None:
@@ -173,4 +173,4 @@ def _authenticate(connection: socket.socket, lines: _Lines, token: str) -> None:
     send({"type": "auth", "proof": _proof(token, "client", client_nonce, server_nonce)})
     ready = receive()
     if ready.get("type") != "ready" or ready.get("protocol") != PROTOCOL:
-        raise LynxError("LYNX a refusé l'authentification. Rien n'a été envoyé.", "authentication")
+        raise LynxError("LYNX refused the authentication. No request was sent.", "authentication")

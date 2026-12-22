@@ -46,7 +46,7 @@ Point = Annotated[list[float], Field(min_length=2, max_length=2)]
 
 
 class Expression(BaseModel):
-    """Courbes MPE : listes de points [tick, valeur], ticks croissants depuis le début de la note."""
+    """MPE curves: lists of [tick, value] points, with rising ticks counted from the start of the note."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -67,7 +67,7 @@ class _OptionalNoteFields(BaseModel):
 
 
 class FullNote(_OptionalNoteFields):
-    """Note complète : tous les champs exigés par LYNX sont obligatoires."""
+    """Complete note: every field LYNX requires is mandatory."""
 
     start: Tick
     length: Length
@@ -92,12 +92,12 @@ class FullNote(_OptionalNoteFields):
 
 
 class NewNote(_OptionalNoteFields):
-    """Note à ajouter : seuls start, length, channel et key sont obligatoires."""
+    """Note to add: only start, length, channel and key are required."""
 
     start: Tick
     length: Length
     channel: Index
-    key: Annotated[int, Field(ge=0, le=127, description="Note MIDI, 60 = do central")]
+    key: Annotated[int, Field(ge=0, le=127, description="MIDI note, 60 = middle C")]
     velocity: Unit = DEFAULTS["velocity"]
     pan: Signed = 0.0
     muted: bool = False
@@ -117,9 +117,9 @@ class NewNote(_OptionalNoteFields):
 
 
 class NoteUpdate(_OptionalNoteFields):
-    """Retouche d'une note existante : seuls les champs fournis changent."""
+    """Change to an existing note: only the given fields change."""
 
-    note: Annotated[int, Field(ge=0, description="Numéro de la note dans pattern_notes")]
+    note: Annotated[int, Field(ge=0, description="Number of the note in pattern_notes")]
     start: Tick = 0
     length: Length = 1
     channel: Index = 0
@@ -164,21 +164,21 @@ def retouch(
     """Applique des retouches à des notes brutes sans altérer les champs non cités."""
     touched = [change.note for change in update] + remove
     if len(set(touched)) != len(touched):
-        raise LynxError("Une même note est citée deux fois dans update/remove.", "invalid")
+        raise LynxError("The same note is listed twice in update/remove.", "invalid")
     if unknown := [number for number in touched if not 0 <= number < len(notes)]:
-        raise LynxError(f"Notes inexistantes dans ce pattern : {unknown}.", "invalid")
+        raise LynxError(f"Notes that do not exist in this pattern: {unknown}.", "invalid")
 
     changes = {change.note: change.model_dump(exclude_unset=True, exclude={"note"}) for change in update}
     if empty := [number for number, fields in changes.items() if not fields]:
-        raise LynxError(f"Aucun champ à modifier pour les notes {empty}.", "invalid")
+        raise LynxError(f"No field to change for notes {empty}.", "invalid")
     if any(fields.get("expression", ...) is None for fields in changes.values()):
-        raise LynxError("expression ne peut pas être null ; des listes vides l'effacent.", "invalid")
+        raise LynxError("expression cannot be null; empty lists clear it.", "invalid")
 
     dropped = set(remove)
     result = [{**note, **changes.get(n, {})} for n, note in enumerate(notes) if n not in dropped]
     result += [to_wire(note) for note in add]
     if len(result) > MAX_NOTES:
-        raise LynxError(f"LYNX accepte au plus {MAX_NOTES} notes par pattern.", "limit")
+        raise LynxError(f"LYNX accepts at most {MAX_NOTES} notes per pattern.", "limit")
     return result
 
 

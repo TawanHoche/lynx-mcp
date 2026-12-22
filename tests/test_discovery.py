@@ -43,7 +43,7 @@ def test_shared_record_is_refused(tmp_path):
     path = write(tmp_path / "connection.json", private=False)
     if sys.platform != "win32":
         path.chmod(0o644)
-    with pytest.raises(LynxError, match="réservé"):
+    with pytest.raises(LynxError, match="private to the current user"):
         discovery.load(path)
 
 
@@ -51,14 +51,14 @@ def test_shared_record_is_refused(tmp_path):
     "changes", [{"protocol": "lynx-control/2"}, {"host": "0.0.0.0"}, {"port": True}, {"pid": 0}, {"token": "ABC"}]
 )
 def test_incompatible_record_is_refused_without_leaking(tmp_path, changes):
-    with pytest.raises(LynxError, match="refusé") as caught:
+    with pytest.raises(LynxError, match="rejected") as caught:
         discovery.load(write(tmp_path / "connection.json", **changes))
     assert TOKEN not in str(caught.value)
 
 
 def test_absent_record_explains_how_to_enable(tmp_path, monkeypatch):
     monkeypatch.setenv("LYNX_CONTROL_DISCOVERY", str(tmp_path / "absent.json"))
-    with pytest.raises(LynxError, match="API distante") as caught:
+    with pytest.raises(LynxError, match="Remote API") as caught:
         discovery.find()
     assert caught.value.code == "not_running"
 

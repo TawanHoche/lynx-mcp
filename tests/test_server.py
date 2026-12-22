@@ -87,7 +87,7 @@ def test_project_read_reassembles_pages_split_inside_a_character(call):
     root = call("project_read")
     assert root["outline"]["bpm"] == 130
     name = call("project_read", snapshot_id=root["snapshotId"], pointer="/patterns/0/name")
-    assert name["summary"].startswith("texte, 150000 caractères")
+    assert name["summary"].startswith("text, 150000 characters")
 
 
 def test_project_read_rejects_a_corrupted_document(call, lynx, monkeypatch):
@@ -99,7 +99,7 @@ def test_project_read_rejects_a_corrupted_document(call, lynx, monkeypatch):
         return page
 
     monkeypatch.setattr(lynx, "_run", corrupted)
-    assert "empreinte" in call("project_read")
+    assert "does not match its hash" in call("project_read")
 
 
 def test_uncertain_errors_are_labelled(call, lynx):
@@ -116,5 +116,5 @@ def test_export_refuses_to_overwrite(call, tmp_path):
     project, output = tmp_path / "a.lynx", tmp_path / "a.wav"
     project.write_text("{}")
     output.write_text("déjà là")
-    assert "existe déjà" in call("export_audio", project_path=str(project), output_path=str(output))
+    assert "already exists" in call("export_audio", project_path=str(project), output_path=str(output))
     assert output.read_text() == "déjà là"

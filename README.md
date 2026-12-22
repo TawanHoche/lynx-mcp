@@ -6,8 +6,6 @@ A local MCP server that lets Claude read and edit the project open in
 **Unofficial** personal project, not affiliated with the authors of LYNX. Tested with LYNX SHARE 0.1.34 beta
 (Microsoft Store build) on Windows. The code also covers macOS and Linux, but that has not been tested.
 
-Tool descriptions and error messages are in French.
-
 ## Turning access on and off
 
 The API is off by default in LYNX, and this server never turns it on by itself.

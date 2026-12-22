@@ -4,7 +4,7 @@ from lynx_mcp.errors import LynxError
 
 
 def test_write_requires_an_observed_guard(lynx, session):
-    with pytest.raises(LynxError, match="Repère inconnu"):
+    with pytest.raises(LynxError, match="Unknown or expired guard"):
         session.write("tempo.set", {"bpm": 90}, "r7-0000000000")
     assert lynx.requests == []
 
@@ -26,7 +26,7 @@ def test_user_edit_in_between_refuses_the_write_and_expires_guards(lynx, session
     with pytest.raises(LynxError) as caught:
         session.write("tempo.set", {"bpm": 90}, guard)
     assert caught.value.code == "changed"
-    with pytest.raises(LynxError, match="Repère inconnu"):
+    with pytest.raises(LynxError, match="Unknown or expired guard"):
         session.write("tempo.set", {"bpm": 90}, guard)
     assert lynx.bpm == 131.0
 
@@ -38,7 +38,7 @@ def test_uncertain_write_forces_a_new_read(lynx, session):
         session.write("tempo.set", {"bpm": 90}, guard)
     assert caught.value.uncertain
     lynx.drop_response = False
-    with pytest.raises(LynxError, match="Repère inconnu"):
+    with pytest.raises(LynxError, match="Unknown or expired guard"):
         session.write("tempo.set", {"bpm": 91}, guard)
     assert session.read("status")["bpm"] == 90
 

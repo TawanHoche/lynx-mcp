@@ -22,8 +22,8 @@ STORE_PACKAGE_PREFIX = "KA1WARE.LYNXSHARE_"
 MAX_RECORD_BYTES = 16384
 
 ACTIVATION_HELP = (
-    "Ouvre LYNX SHARE, puis coche Options › Réglages généraux… › « Laisser d'autres applis de ce PC "
-    "contrôler LYNX (API distante) »."
+    'Open LYNX SHARE, then go to Settings › General and tick "Let other apps on this PC control LYNX '
+    '(Remote API)".'
 )
 
 
@@ -42,7 +42,7 @@ def candidate_paths() -> list[Path]:
     if override:
         path = Path(override)
         if not path.is_absolute():
-            raise LynxError("LYNX_CONTROL_DISCOVERY doit être un chemin absolu.", "discovery")
+            raise LynxError("LYNX_CONTROL_DISCOVERY must be an absolute path.", "discovery")
         return [path]
 
     record = Path("LYNX") / "control" / "connection.json"
@@ -65,18 +65,18 @@ def find() -> Discovery:
     present = [path for path in candidate_paths() if os.path.lexists(path)]
     if not present:
         raise LynxError(
-            "L'API distante de LYNX n'est pas active (aucun fichier de découverte). " + ACTIVATION_HELP,
+            "The LYNX Remote API is not active (no discovery file). " + ACTIVATION_HELP,
             "not_running",
         )
     live = [record for record in map(load, present) if _is_lynx_process(record.pid)]
     if not live:
         raise LynxError(
-            "Le fichier de découverte ne correspond à aucun LYNX en cours d'exécution. " + ACTIVATION_HELP,
+            "The discovery file does not match any running LYNX. " + ACTIVATION_HELP,
             "not_running",
         )
     if len(live) > 1:
         raise LynxError(
-            "Plusieurs LYNX ont leur API distante active : n'en garder qu'un ouvert, ou fixer "
+            "Several LYNX instances have their Remote API active: keep only one open, or set "
             "LYNX_CONTROL_DISCOVERY.",
             "discovery",
         )
@@ -88,32 +88,32 @@ def load(path: Path) -> Discovery:
     try:
         raw = _read_private_windows(path) if sys.platform == "win32" else _read_private_posix(path)
     except OSError as error:
-        raise LynxError(f"Fichier de découverte illisible ({error.strerror}).", "discovery") from None
+        raise LynxError(f"Cannot read the discovery file ({error.strerror}).", "discovery") from None
     if len(raw) > MAX_RECORD_BYTES:
-        raise _invalid("taille inattendue")
+        raise _invalid("unexpected size")
     try:
         record = json.loads(raw.decode("utf-8"))
     except (ValueError, RecursionError):
         # `from None` : le contenu du fichier (donc le jeton) ne doit pas suivre l'exception.
-        raise _invalid("JSON illisible") from None
+        raise _invalid("unreadable JSON") from None
     if not isinstance(record, dict):
-        raise _invalid("JSON inattendu")
+        raise _invalid("unexpected JSON")
     if record.get("protocol") != PROTOCOL:
-        raise _invalid(f"protocole différent de {PROTOCOL}")
+        raise _invalid(f"protocol is not {PROTOCOL}")
     if record.get("host") != "127.0.0.1":
-        raise _invalid("adresse autre que 127.0.0.1")
+        raise _invalid("address is not 127.0.0.1")
     port, pid, token = record.get("port"), record.get("pid"), record.get("token")
     if type(port) is not int or not 0 < port < 65536:
-        raise _invalid("port invalide")
+        raise _invalid("invalid port")
     if type(pid) is not int or pid <= 0:
-        raise _invalid("identifiant de processus invalide")
+        raise _invalid("invalid process id")
     if not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{64}", token):
-        raise _invalid("jeton mal formé")
+        raise _invalid("malformed token")
     return Discovery(port=port, pid=pid, app_version=str(record.get("appVersion", "")), token=token)
 
 
 def _invalid(why: str) -> LynxError:
-    return LynxError(f"Fichier de découverte refusé : {why}.", "discovery")
+    return LynxError(f"Discovery file rejected: {why}.", "discovery")
 
 
 def _read_private_posix(path: Path) -> bytes:
@@ -121,9 +121,9 @@ def _read_private_posix(path: Path) -> bytes:
     with os.fdopen(descriptor, "rb") as file:
         status = os.fstat(file.fileno())
         if not stat.S_ISREG(status.st_mode):
-            raise _invalid("ce n'est pas un fichier ordinaire")
+            raise _invalid("it is not a regular file")
         if status.st_uid != os.geteuid() or status.st_mode & 0o077:
-            raise _invalid("il n'est pas réservé à l'utilisateur courant")
+            raise _invalid("it is not private to the current user")
         return file.read(MAX_RECORD_BYTES + 1)
 
 
@@ -146,11 +146,11 @@ def _read_private_windows(path: Path) -> bytes:
             None,
         )
     except pywintypes.error as error:
-        raise LynxError(f"Fichier de découverte illisible ({error.strerror}).", "discovery") from None
+        raise LynxError(f"Cannot read the discovery file ({error.strerror}).", "discovery") from None
     try:
         attributes = win32file.GetFileInformationByHandle(handle)[0]
         if attributes & (win32con.FILE_ATTRIBUTE_REPARSE_POINT | win32con.FILE_ATTRIBUTE_DIRECTORY):
-            raise _invalid("ce n'est pas un fichier ordinaire")
+            raise _invalid("it is not a regular file")
 
         process_token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)
         user = win32security.GetTokenInformation(process_token, win32security.TokenUser)[0]
@@ -172,7 +172,7 @@ def _read_private_windows(path: Path) -> bytes:
             )
         )
         if not private:
-            raise _invalid("il n'est pas réservé à l'utilisateur courant")
+            raise _invalid("it is not private to the current user")
         return bytes(win32file.ReadFile(handle, MAX_RECORD_BYTES + 1)[1])
     finally:
         handle.Close()

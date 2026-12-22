@@ -31,17 +31,17 @@ def fetch(session: LynxSession) -> Snapshot:
     page = session.read("project.read", {"limit": PAGE_BYTES})
     snapshot_id, digest, total = page["snapshotId"], page["documentHash"], page["totalBytes"]
     if not 0 < total <= MAX_DOCUMENT_BYTES:
-        raise LynxError("Taille de document inattendue.", "limit")
+        raise LynxError("Unexpected document size.", "limit")
     content = bytearray()
     while True:
         if page["offset"] != len(content) or page["encoding"] != "base64":
-            raise LynxError("Page de document inattendue ; relancer la lecture.", "failed")
+            raise LynxError("Unexpected document page; start the read again.", "failed")
         chunk = base64.b64decode(page["data"], validate=True)
         content += chunk
         if "nextOffset" not in page:
             break
         if not chunk or len(content) > total:
-            raise LynxError("Page de document inattendue ; relancer la lecture.", "failed")
+            raise LynxError("Unexpected document page; start the read again.", "failed")
         page = session.read(
             "project.read",
             {
@@ -52,7 +52,7 @@ def fetch(session: LynxSession) -> Snapshot:
             },
         )
     if len(content) != total or hashlib.sha256(content).hexdigest() != digest:
-        raise LynxError("Le document reçu ne correspond pas à son empreinte ; relancer la lecture.", "failed")
+        raise LynxError("The document received does not match its hash; start the read again.", "failed")
     return Snapshot(snapshot_id, digest, page["guard"], total, json.loads(content.decode("utf-8")))
 
 
@@ -75,7 +75,7 @@ def view(document: Any, pointer: str) -> dict[str, Any]:
 def resolve(document: Any, pointer: str) -> Any:
     """Pointeur JSON (RFC 6901) : "" désigne la racine, ~1 vaut / et ~0 vaut ~."""
     if pointer and not pointer.startswith("/"):
-        raise LynxError("Un pointeur JSON commence par « / » (ou est vide pour la racine).", "invalid")
+        raise LynxError("A JSON pointer starts with '/' (or is empty for the root).", "invalid")
     node = document
     for raw in pointer.split("/")[1:]:
         key = raw.replace("~1", "/").replace("~0", "~")
@@ -84,15 +84,15 @@ def resolve(document: Any, pointer: str) -> Any:
         elif isinstance(node, list) and key.isascii() and key.isdigit() and int(key) < len(node):
             node = node[int(key)]
         else:
-            raise LynxError(f"« {pointer} » n'existe pas dans le document (bloqué à « {key} »).", "invalid")
+            raise LynxError(f"'{pointer}' does not exist in the document (stopped at '{key}').", "invalid")
     return node
 
 
 def _summary(value: Any) -> Any:
     if isinstance(value, dict):
-        return f"objet, {len(value)} champs"
+        return f"object, {len(value)} fields"
     if isinstance(value, list):
-        return f"liste, {len(value)} éléments"
+        return f"list, {len(value)} items"
     if isinstance(value, str) and len(value) > 120:
-        return f"texte, {len(value)} caractères : {value[:80]}…"
+        return f"text, {len(value)} characters: {value[:80]}…"
     return value

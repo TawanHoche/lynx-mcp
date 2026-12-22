@@ -37,7 +37,7 @@ class Observation:
             result.get("revision"),
         )
         if not isinstance(project_id, str) or not isinstance(epoch, str) or type(revision) is not int:
-            raise LynxError("Réponse de LYNX sans identité de projet.", "failed")
+            raise LynxError("Response from LYNX without a project identity.", "failed")
         return cls(project_id, epoch, revision)
 
     @property
@@ -97,9 +97,8 @@ class LynxSession:
             own = before == self._own_tip and available > 0
             if not own and not include_user_steps:
                 raise LynxError(
-                    "La prochaine étape de l'historique n'a pas été créée par ce serveur : elle appartient "
-                    "peut-être à l'utilisateur. Lui demander son accord, puis relancer avec "
-                    "include_user_steps=true.",
+                    "The next history step was not created by this server: it may belong to the user. Ask for "
+                    "their approval, then call again with include_user_steps=true.",
                     "not_owner",
                 )
             result = self._send(operation, before.expectations)
@@ -122,8 +121,8 @@ class LynxSession:
         known = self._guards.get(guard)
         if known is None:
             raise LynxError(
-                "Repère inconnu ou périmé : relire le projet (status, session_inspect…) et préparer "
-                "l'écriture à partir de cette lecture.",
+                "Unknown or expired guard: read the project again (status, session_inspect…) and plan the "
+                "write from that read.",
                 "changed",
             )
         return known

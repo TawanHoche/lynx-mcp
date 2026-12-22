@@ -22,22 +22,20 @@ from lynx_mcp.session import LynxSession
 READ_ONLY_VARIABLE = "LYNX_MCP_READ_ONLY"
 
 INSTRUCTIONS = """\
-Pilote le projet ouvert dans LYNX SHARE (station audionumérique) par son API distante locale.
+Controls the project open in LYNX SHARE (a digital audio workstation) through its local Remote Control API.
 
-Méthode : lire (status, session_inspect…), puis écrire en citant le `guard` rendu par cette lecture. Un
-guard ne vaut que pour l'état lu : si LYNX répond « changed », relire et revoir le plan. Chaque écriture
-rend un nouveau guard, réutilisable pour la suivante ; après un changement de structure (pattern, canal,
-effet ou clip ajouté, déplacé ou retiré), relire aussi les index.
-Écriture « uncertain » : ne jamais la renvoyer ; relire d'abord pour voir si elle a été appliquée.
-La plupart des écritures exigent la lecture arrêtée (transport_stop). Chaque écriture = une étape
-d'annulation dans LYNX.
-Unités : 960 ticks par noire ; barTicks (status) = longueur d'une mesure ; volumes, vélocités et paramètres
-de 0 à 1 ; panoramique de -1 à 1 ; index à partir de 0. Mixer 0 = Master.
-L'API ne sait ni enregistrer le projet, ni changer les réglages, ni ajouter de samples : le demander à
-l'utilisateur.
+Method: read first (status, session_inspect…), then write, quoting the `guard` returned by that read. A guard
+is only valid for the state that was read: if LYNX answers "changed", read again and revise the plan. Every
+write returns a new guard that can be used for the next one; after a structural change (pattern, channel,
+effect or clip added, moved or removed), read the indexes again too.
+"uncertain" write: never resend it; read first to see whether it was applied.
+Most writes require playback to be stopped (transport_stop). Each write is one undo step in LYNX.
+Units: 960 ticks per quarter note; barTicks (status) = length of one bar; volumes, velocities and parameters
+from 0 to 1; pan from -1 to 1; indexes start at 0. Mixer 0 = Master.
+The API cannot save the project, change settings or add samples: ask the user to do it.
 """
 
-Guard = Annotated[str, Field(description="Repère rendu par la lecture qui a servi à préparer cette écriture")]
+Guard = Annotated[str, Field(description="Guard returned by the read this write was planned from")]
 Offset = Annotated[int, Field(ge=0)]
 Name = Annotated[str, Field(min_length=1, max_length=256)]
 CatalogId = Annotated[str, Field(min_length=1, max_length=4096)]
@@ -51,11 +49,11 @@ class StrictModel(BaseModel):
 class ParameterChange(StrictModel):
     index: Index
     value: Unit
-    expectedValue: Annotated[float, Field(ge=0, le=1, description="Champ value lu par plugin_inspect, tel quel")]
+    expectedValue: Annotated[float, Field(ge=0, le=1, description="The value field read by plugin_inspect, unchanged")]
 
 
 class PlaylistEdit(StrictModel):
-    """add : kind + source (pattern, channel ou automation). Sinon : clipId + champs à changer."""
+    """add: kind + its source (pattern, channel or automation). Otherwise: clipId + the fields to change."""
 
     action: Literal["add", "update", "duplicate", "remove"]
     clipId: Annotated[str, Field(pattern=r"^[0-9a-fA-F]{16}$")] = ""
@@ -95,7 +93,7 @@ def _target(channel_index: int | None, mixer_index: int | None, effect_index: in
     if channel_index is None and mixer_index is not None and effect_index is not None:
         return {"kind": "effect", "mixerIndex": mixer_index, "effectIndex": effect_index}
     raise LynxError(
-        "Désigner soit un instrument (channel_index), soit un effet (mixer_index et effect_index).", "invalid"
+        "Point to either an instrument (channel_index) or an effect (mixer_index and effect_index).", "invalid"
     )
 
 
@@ -141,26 +139,26 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
 
     @reader
     def status() -> dict[str, Any]:
-        """Résumé du projet ouvert : nom, tempo, mesure, transport, pattern courant, compteurs."""
+        """Summary of the open project: name, tempo, meter, transport, current pattern, counts."""
         return lynx.read("status")
 
     @reader
     def api_describe() -> dict[str, Any]:
-        """Opérations et capacités de l'API de ce LYNX (référence si un outil est refusé)."""
+        """Operations and capabilities of this LYNX's API (the reference if a tool is refused)."""
         return lynx.read("api.describe")
 
     @reader
     def session_inspect(
         sections: Annotated[
-            list[Section] | None, Field(description="Parties voulues ; toutes si omis")
+            list[Section] | None, Field(description="Wanted parts; all if omitted")
         ] = None,
     ) -> dict[str, Any]:
-        """Vue d'ensemble : canaux, mixer, patterns et clips de playlist, avec leurs index."""
+        """Overview: channels, mixer, patterns and playlist clips, with their indexes."""
         result = lynx.read("session.inspect")
         if sections is not None:
             for section in ("channels", "mixer", "patterns", "playlist"):
                 if section not in sections:
-                    result[section] = f"non demandé ({len(result[section])} éléments)"
+                    result[section] = f"not requested ({len(result[section])} items)"
         return result
 
     @reader
@@ -168,12 +166,12 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         from_revision: Annotated[int, Field(ge=0)],
         limit: Annotated[int, Field(ge=1, le=128)] = 128,
     ) -> dict[str, Any]:
-        """Changements observés depuis une révision. gap=true : historique incomplet, relire le projet."""
+        """Changes observed since a revision. gap=true: incomplete history, read the project again."""
         return lynx.read("changes", {"fromRevision": from_revision, "limit": limit})
 
     @reader
     def device_state() -> dict[str, Any]:
-        """Empreinte de l'état des instruments et effets (lecture arrêtée)."""
+        """Hash of the state of instruments and effects (playback must be stopped)."""
         return lynx.read("device.state")
 
     @reader
@@ -181,9 +179,9 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         index: Index,
         offset: Offset = 0,
         limit: Annotated[int, Field(ge=1, le=256)] = 256,
-        full: Annotated[bool, Field(description="true : tous les champs, sans arrondi")] = False,
+        full: Annotated[bool, Field(description="true: every field, not rounded")] = False,
     ) -> dict[str, Any]:
-        """Notes d'un pattern, numérotées. Vue courte : un champ absent a sa valeur par défaut (defaults)."""
+        """Numbered notes of a pattern. Short view: a missing field has its default value (see defaults)."""
         result = lynx.read("pattern.notes", {"index": index, "offset": offset, "limit": limit})
         numbered = enumerate(result["notes"], start=result["offset"])
         if full:
@@ -199,7 +197,7 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
     def playlist_inspect(
         offset: Offset = 0, limit: Annotated[int, Field(ge=1, le=1000)] = 250
     ) -> dict[str, Any]:
-        """Playlist détaillée : clips (clipId), pistes, arrangements et sources utilisables."""
+        """Detailed playlist: clips (clipId), tracks, arrangements and usable sources."""
         return lynx.read("playlist.inspect", {"offset": offset, "limit": limit})
 
     @reader
@@ -210,8 +208,8 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         offset: Offset = 0,
         limit: Annotated[int, Field(ge=1, le=256)] = 128,
     ) -> dict[str, Any]:
-        """Sans cible : liste des plugins et effets. Avec cible : paramètres d'un instrument hébergé
-        (channel_index) ou d'un effet (mixer_index + effect_index)."""
+        """Without a target: list of plugins and effects. With a target: parameters of a hosted instrument
+        (channel_index) or of an effect (mixer_index + effect_index)."""
         args: dict[str, Any] = {"offset": offset, "limit": limit}
         if (channel_index, mixer_index, effect_index) != (None, None, None):
             args["target"] = _target(channel_index, mixer_index, effect_index)
@@ -219,30 +217,30 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
 
     @reader
     def instrument_catalog(
-        query: Annotated[str, Field(max_length=256, description="Nom ou éditeur")] = "",
+        query: Annotated[str, Field(max_length=256, description="Name or manufacturer")] = "",
         offset: Offset = 0,
         limit: Annotated[int, Field(ge=1, le=512)] = 50,
     ) -> dict[str, Any]:
-        """Instruments chargeables (instrumentId à recopier exactement)."""
+        """Instruments that can be loaded (copy instrumentId exactly)."""
         return lynx.read("instrument.catalog", {"query": query, "offset": offset, "limit": limit})
 
     @reader
     def effect_catalog(
-        query: Annotated[str, Field(max_length=256, description="Nom ou éditeur")] = "",
+        query: Annotated[str, Field(max_length=256, description="Name or manufacturer")] = "",
         offset: Offset = 0,
         limit: Annotated[int, Field(ge=1, le=512)] = 50,
     ) -> dict[str, Any]:
-        """Effets chargeables (effectId à recopier exactement)."""
+        """Effects that can be loaded (copy effectId exactly)."""
         return lynx.read("effect.catalog", {"query": query, "offset": offset, "limit": limit})
 
     @reader
     def project_read(
-        pointer: Annotated[str, Field(description="Pointeur JSON, ex. /patterns/0/name ; vide = racine")] = "",
+        pointer: Annotated[str, Field(description="JSON pointer, e.g. /patterns/0/name; empty = root")] = "",
         snapshot_id: Annotated[
-            str | None, Field(description="Instantané déjà lu ; omis = nouvelle lecture du projet")
+            str | None, Field(description="Snapshot already read; omitted = new read of the project")
         ] = None,
     ) -> dict[str, Any]:
-        """Document natif complet (lecture arrêtée) : rend la valeur au pointeur, ou un plan si c'est long."""
+        """Full native document (playback must be stopped): the value at the pointer, or an outline if long."""
         if snapshot_id is None:
             snapshot = lynx.exclusive(lambda: document.fetch(lynx))
             snapshots.clear()
@@ -258,31 +256,31 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
 
     def _snapshot(snapshot_id: str) -> document.Snapshot:
         if snapshot_id not in snapshots:
-            raise LynxError("Instantané inconnu ou remplacé : relancer project_read sans snapshot_id.", "changed")
+            raise LynxError("Unknown or replaced snapshot: call project_read again without snapshot_id.", "changed")
         return snapshots[snapshot_id]
 
     # --- Écriture : tempo et patterns --------------------------------------------------------------
 
     @writer(idempotent=True)
     def tempo_set(guard: Guard, bpm: Annotated[float, Field(ge=10, le=522)]) -> dict[str, Any]:
-        """Change le tempo du projet."""
+        """Sets the project tempo."""
         return lynx.write("tempo.set", {"bpm": bpm}, guard)
 
     @writer()
     def pattern_create(
         guard: Guard,
         name: Name | None = None,
-        index: Annotated[Index | None, Field(description="Position d'insertion ; à la fin si omis")] = None,
+        index: Annotated[Index | None, Field(description="Insertion position; at the end if omitted")] = None,
         length_ticks: Annotated[
-            Tick | None, Field(description="0 = automatique, sinon un nombre entier de mesures (n × barTicks)")
+            Tick | None, Field(description="0 = automatic, otherwise a whole number of bars (n × barTicks)")
         ] = None,
     ) -> dict[str, Any]:
-        """Crée un pattern vide et le sélectionne."""
+        """Creates an empty pattern and selects it."""
         return lynx.write("pattern.create", _given(name=name, index=index, lengthTicks=length_ticks), guard)
 
     @writer()
     def pattern_clone(guard: Guard, index: Index, name: Name | None = None) -> dict[str, Any]:
-        """Duplique un pattern juste après l'original."""
+        """Duplicates a pattern right after the original."""
         return lynx.write("pattern.clone", _given(index=index, name=name), guard)
 
     @writer(idempotent=True)
@@ -291,10 +289,10 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         index: Index,
         name: Name | None = None,
         length_ticks: Annotated[
-            Tick | None, Field(description="0 = automatique, sinon un nombre entier de mesures (n × barTicks)")
+            Tick | None, Field(description="0 = automatic, otherwise a whole number of bars (n × barTicks)")
         ] = None,
     ) -> dict[str, Any]:
-        """Renomme un pattern ou change sa longueur."""
+        """Renames a pattern or changes its length."""
         return lynx.write("pattern.set", _given(index=index, name=name, lengthTicks=length_ticks), guard)
 
     @writer(destructive=True)
@@ -303,12 +301,12 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         index: Index,
         add: list[NewNote] | None = None,
         update: list[NoteUpdate] | None = None,
-        remove: Annotated[list[int] | None, Field(description="Numéros des notes à retirer")] = None,
+        remove: Annotated[list[int] | None, Field(description="Numbers of the notes to remove")] = None,
     ) -> dict[str, Any]:
-        """Ajoute, retouche ou retire des notes en gardant tout le reste intact. À préférer à
-        pattern_replace_notes. Les numéros viennent de pattern_notes et changent après chaque écriture."""
+        """Adds, changes or removes notes and leaves everything else untouched. Prefer it to
+        pattern_replace_notes. Note numbers come from pattern_notes and change after every write."""
         if not (add or update or remove):
-            raise LynxError("Rien à faire : fournir add, update ou remove.", "invalid")
+            raise LynxError("Nothing to do: give add, update or remove.", "invalid")
 
         def edit() -> dict[str, Any]:
             expected = lynx.observation(guard)
@@ -317,7 +315,7 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
             while offset is not None:
                 page = lynx.read("pattern.notes", {"index": index, "offset": offset, "limit": 256})
                 if lynx.observation(page["guard"]) != expected:
-                    raise LynxError("Le projet a changé depuis cette lecture : relire les notes.", "changed")
+                    raise LynxError("The project changed since that read: read the notes again.", "changed")
                 raw += page["notes"]
                 offset = page.get("nextOffset")
             edited = notes.retouch(raw, add or [], update or [], remove or [])
@@ -327,8 +325,8 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
 
     @writer(destructive=True)
     def pattern_replace_notes(guard: Guard, index: Index, new_notes: list[FullNote]) -> dict[str, Any]:
-        """Remplace TOUTES les notes d'un pattern. Chaque note doit être complète : partir de
-        pattern_notes(full=true) pour ne pas perdre d'expression."""
+        """Replaces ALL the notes of a pattern. Each note must be complete: start from
+        pattern_notes(full=true) so that no expression is lost."""
         wire = [notes.to_wire(note) for note in new_notes]
         return lynx.write("pattern.replace_notes", {"index": index, "notes": wire}, guard)
 
@@ -339,10 +337,10 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         guard: Guard,
         instrument_id: CatalogId,
         name: Name | None = None,
-        channel_index: Annotated[Index | None, Field(description="Position ; à la fin si omis")] = None,
-        mixer_index: Annotated[Index | None, Field(description="Piste de mixer de destination")] = None,
+        channel_index: Annotated[Index | None, Field(description="Position; at the end if omitted")] = None,
+        mixer_index: Annotated[Index | None, Field(description="Destination mixer track")] = None,
     ) -> dict[str, Any]:
-        """Ajoute un canal avec un instrument de instrument_catalog."""
+        """Adds a channel with an instrument from instrument_catalog."""
         args = _given(instrumentId=instrument_id, name=name, channelIndex=channel_index, mixerIndex=mixer_index)
         return lynx.write("channel.create", args, guard)
 
@@ -350,8 +348,8 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
     def instrument_replace(
         guard: Guard, channel_index: Index, instrument_id: CatalogId, name: Name | None = None
     ) -> dict[str, Any]:
-        """Remplace l'instrument d'un canal (ses réglages sont perdus, sauf annulation). Sans name, le canal
-        prend le nom du nouvel instrument."""
+        """Replaces the instrument of a channel (its settings are lost unless undone). Without name, the
+        channel takes the name of the new instrument."""
         args = _given(channelIndex=channel_index, instrumentId=instrument_id, name=name)
         return lynx.write("instrument.replace", args, guard)
 
@@ -360,15 +358,15 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         guard: Guard,
         mixer_index: Index,
         effect_id: CatalogId,
-        effect_index: Annotated[Index | None, Field(description="Position ; à la fin si omis")] = None,
+        effect_index: Annotated[Index | None, Field(description="Position; at the end if omitted")] = None,
     ) -> dict[str, Any]:
-        """Charge un effet de effect_catalog sur une piste de mixer."""
+        """Loads an effect from effect_catalog on a mixer track."""
         args = _given(mixerIndex=mixer_index, effectId=effect_id, effectIndex=effect_index)
         return lynx.write("effect.load", args, guard)
 
     @writer(destructive=True)
     def effect_remove(guard: Guard, mixer_index: Index, effect_index: Index) -> dict[str, Any]:
-        """Retire un effet d'une piste de mixer."""
+        """Removes an effect from a mixer track."""
         return lynx.write("effect.remove", {"mixerIndex": mixer_index, "effectIndex": effect_index}, guard)
 
     @writer(idempotent=True)
@@ -379,7 +377,7 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         mixer_index: Index | None = None,
         effect_index: Index | None = None,
     ) -> dict[str, Any]:
-        """Règle jusqu'à 64 paramètres (0 à 1) d'un instrument hébergé ou d'un effet, en une étape."""
+        """Sets up to 64 parameters (0 to 1) of a hosted instrument or an effect, in one step."""
         args = {
             "target": _target(channel_index, mixer_index, effect_index),
             "parameters": [change.model_dump() for change in parameters],
@@ -394,7 +392,7 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         pan: Signed | None = None,
         muted: bool | None = None,
     ) -> dict[str, Any]:
-        """Volume, panoramique ou muet d'un canal."""
+        """Volume, pan or mute of a channel."""
         return lynx.write("channel.set", _given(index=index, volume=volume, pan=pan, muted=muted), guard)
 
     @writer(idempotent=True)
@@ -406,7 +404,7 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         muted: bool | None = None,
         solo: bool | None = None,
     ) -> dict[str, Any]:
-        """Volume, panoramique, muet ou solo d'une piste de mixer."""
+        """Volume, pan, mute or solo of a mixer track."""
         args = _given(index=index, volume=volume, pan=pan, muted=muted, solo=solo)
         return lynx.write("mixer.set", args, guard)
 
@@ -416,41 +414,41 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
     def playlist_edit(
         guard: Guard, edits: Annotated[list[PlaylistEdit], Field(min_length=1, max_length=128)]
     ) -> dict[str, Any]:
-        """Ajoute, modifie, duplique ou retire des clips de la playlist, en une étape."""
+        """Adds, changes, duplicates or removes playlist clips, in one step."""
         wire = [edit.model_dump(exclude_unset=True) for edit in edits]
         return lynx.write("playlist.edit", {"edits": wire}, guard)
 
     @writer()
     def transport_play(guard: Guard) -> dict[str, Any]:
-        """Lance la lecture dans le mode courant (Song ou Pattern)."""
+        """Starts playback in the current mode (Song or Pattern)."""
         return lynx.write("transport.play", {}, guard)
 
     @writer(idempotent=True)
     def transport_stop() -> dict[str, Any]:
-        """Arrête la lecture ET l'enregistrement. Fonctionne sans repère."""
+        """Stops playback AND recording. Works without a guard."""
         return lynx.stop()
 
     @writer(destructive=True)
     def history_undo(guard: Guard, include_user_steps: bool = False) -> dict[str, Any]:
-        """Annule la dernière étape si elle vient de ce serveur. include_user_steps=true, seulement avec
-        l'accord explicite de l'utilisateur : annule aussi une étape faite par lui."""
+        """Undoes the last step if it came from this server. include_user_steps=true, only with the user's
+        explicit approval: also undoes a step made by the user."""
         return lynx.travel("history.undo", guard, include_user_steps)
 
     @writer(destructive=True)
     def history_redo(guard: Guard, include_user_steps: bool = False) -> dict[str, Any]:
-        """Rétablit l'étape que ce serveur vient d'annuler (même règle que history_undo)."""
+        """Redoes the step this server just undid (same rule as history_undo)."""
         return lynx.travel("history.redo", guard, include_user_steps)
 
     @writer(destructive=True)
     def project_edit(
-        snapshot_id: Annotated[str, Field(description="Instantané rendu par project_read")],
+        snapshot_id: Annotated[str, Field(description="Snapshot returned by project_read")],
         patch: Annotated[list[PatchOperation], Field(min_length=1, max_length=128)],
     ) -> dict[str, Any]:
-        """Avancé : applique un JSON Patch au document natif, en une étape tout ou rien. Préférer les outils
-        dédiés, qui recalculent les index. Commencer par des opérations test sur les valeurs lues."""
+        """Advanced: applies a JSON Patch to the native document, in one all-or-nothing step. Prefer the
+        dedicated tools, which remap indexes. Start with test operations on the values that were read."""
         for operation in patch:
             if operation.op != "remove" and "value" not in operation.model_fields_set:
-                raise LynxError(f"L'opération {operation.op} sur {operation.path} exige value.", "invalid")
+                raise LynxError(f"The {operation.op} operation on {operation.path} requires value.", "invalid")
         snapshot = _snapshot(snapshot_id)
         args = {
             "snapshotId": snapshot.snapshot_id,
@@ -463,11 +461,11 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
 
     @writer()
     def export_audio(
-        project_path: Annotated[str, Field(description="Projet .lynx enregistré, chemin absolu")],
-        output_path: Annotated[str, Field(description="Fichier audio à créer, chemin absolu")],
+        project_path: Annotated[str, Field(description="Saved .lynx project, absolute path")],
+        output_path: Annotated[str, Field(description="Audio file to create, absolute path")],
     ) -> dict[str, Any]:
-        """Rend un projet ENREGISTRÉ en audio (wav, flac, ogg, mp3), sans fenêtre et sans l'API distante.
-        Les modifications non enregistrées dans LYNX n'y sont pas. N'écrase jamais un fichier."""
+        """Renders a SAVED project to audio (wav, flac, ogg, mp3), without a window or the Remote API.
+        Changes not saved in LYNX are not included. Never overwrites a file."""
         return render.export_audio(project_path, output_path)
 
     return server
