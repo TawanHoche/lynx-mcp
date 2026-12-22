@@ -115,6 +115,6 @@ def test_target_must_be_unambiguous(call):
 def test_export_refuses_to_overwrite(call, tmp_path):
     project, output = tmp_path / "a.lynx", tmp_path / "a.wav"
     project.write_text("{}")
-    output.write_text("déjà là")
+    output.write_text("already here")
     assert "already exists" in call("export_audio", project_path=str(project), output_path=str(output))
-    assert output.read_text() == "déjà là"
+    assert output.read_text() == "already here"

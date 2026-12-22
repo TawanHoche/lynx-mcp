@@ -64,9 +64,9 @@ def test_absent_record_explains_how_to_enable(tmp_path, monkeypatch):
 
 
 def test_record_of_another_process_is_ignored(tmp_path, monkeypatch):
-    # Le pid est celui de pytest : vivant, mais ce n'est pas LYNX.
+    # The pid is pytest's own: alive, but not LYNX.
     if sys.platform != "win32":
-        pytest.skip("le nom du processus n'est vérifié que sous Windows")
+        pytest.skip("the process name is only checked on Windows")
     monkeypatch.setenv("LYNX_CONTROL_DISCOVERY", str(write(tmp_path / "connection.json")))
     with pytest.raises(LynxError) as caught:
         discovery.find()
@@ -75,7 +75,7 @@ def test_record_of_another_process_is_ignored(tmp_path, monkeypatch):
 
 def test_store_build_folder_is_searched(tmp_path, monkeypatch):
     if sys.platform != "win32":
-        pytest.skip("propre à la version Microsoft Store")
+        pytest.skip("specific to the Microsoft Store build")
     package = tmp_path / "Packages" / "KA1WARE.LYNXSHARE_abc"
     package.mkdir(parents=True)
     monkeypatch.delenv("LYNX_CONTROL_DISCOVERY", raising=False)

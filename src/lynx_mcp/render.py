@@ -1,4 +1,4 @@
-"""Rendu hors ligne d'un projet enregistré, par la ligne de commande de LYNX (`LYNX.exe --export`)."""
+"""Offline render of a saved project, through the LYNX command line (`LYNX.exe --export`)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def export_audio(project_path: str, output_path: str) -> dict[str, Any]:
         raise LynxError(f".lynx project not found: {project}", "invalid")
     if output.suffix.lower() not in FORMATS:
         raise LynxError(f"Unsupported format; choose one of {', '.join(FORMATS)}.", "invalid")
-    # LYNX écrit aussi un compte rendu « <sortie>.txt » à côté du fichier audio.
+    # LYNX also writes a report, "<output>.txt", next to the audio file.
     report = output.with_name(output.name + ".txt")
     for path in (output, report):
         if path.exists():

@@ -1,7 +1,7 @@
-"""Notes de pattern : schémas d'entrée, vue allégée et retouches ciblées.
+"""Pattern notes: input schemas, compact view and targeted edits.
 
-`pattern.replace_notes` remplace toutes les notes et exige chaque champ. Pour ne perdre aucune expression,
-les retouches partent toujours des notes brutes relues dans LYNX ; la vue allégée ne sert qu'à l'affichage.
+`pattern.replace_notes` replaces every note and requires every field. To lose no expression, edits always start
+from the raw notes read back from LYNX; the compact view is for display only.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from lynx_mcp.errors import LynxError
 
 MAX_NOTES = 10000
 
-# Valeurs par défaut d'une note dans LYNX 0.1.34.
+# Default values of a note in LYNX 0.1.34.
 DEFAULTS: dict[str, Any] = {
     "velocity": 0.78,
     "pan": 0.0,
@@ -143,14 +143,14 @@ class NoteUpdate(_OptionalNoteFields):
 
 
 def to_wire(note: FullNote | NewNote) -> dict[str, Any]:
-    """Champs obligatoires toujours présents ; les facultatifs de LYNX seulement s'ils sont fournis."""
+    """Required fields are always present; LYNX's optional ones only when they were given."""
     optional = set(_OptionalNoteFields.model_fields)
     given = note.model_fields_set
     return {name: value for name, value in note.model_dump().items() if name not in optional or name in given}
 
 
 def compact(note: dict[str, Any], number: int) -> dict[str, Any]:
-    """Vue courte : champs à leur valeur par défaut masqués, champs inconnus toujours montrés."""
+    """Short view: fields at their default value are hidden, unknown fields are always shown."""
     shown: dict[str, Any] = {"note": number}
     for name, value in note.items():
         if name in ALWAYS_SHOWN or name not in DEFAULTS or not _same(value, DEFAULTS[name]):
@@ -161,7 +161,7 @@ def compact(note: dict[str, Any], number: int) -> dict[str, Any]:
 def retouch(
     notes: list[dict[str, Any]], add: list[NewNote], update: list[NoteUpdate], remove: list[int]
 ) -> list[dict[str, Any]]:
-    """Applique des retouches à des notes brutes sans altérer les champs non cités."""
+    """Applies edits to raw notes without altering the fields they do not mention."""
     touched = [change.note for change in update] + remove
     if len(set(touched)) != len(touched):
         raise LynxError("The same note is listed twice in update/remove.", "invalid")

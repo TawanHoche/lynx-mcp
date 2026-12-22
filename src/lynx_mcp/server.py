@@ -1,4 +1,4 @@
-"""Outils MCP exposés à Claude."""
+"""MCP tools exposed to Claude."""
 
 from __future__ import annotations
 
@@ -135,7 +135,7 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
 
         return decorate
 
-    # --- Lecture -----------------------------------------------------------------------------------
+    # --- Read --------------------------------------------------------------------------------------
 
     @reader
     def status() -> dict[str, Any]:
@@ -259,7 +259,7 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
             raise LynxError("Unknown or replaced snapshot: call project_read again without snapshot_id.", "changed")
         return snapshots[snapshot_id]
 
-    # --- Écriture : tempo et patterns --------------------------------------------------------------
+    # --- Write: tempo and patterns -----------------------------------------------------------------
 
     @writer(idempotent=True)
     def tempo_set(guard: Guard, bpm: Annotated[float, Field(ge=10, le=522)]) -> dict[str, Any]:
@@ -330,7 +330,7 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         wire = [notes.to_wire(note) for note in new_notes]
         return lynx.write("pattern.replace_notes", {"index": index, "notes": wire}, guard)
 
-    # --- Écriture : instruments, effets, niveaux ---------------------------------------------------
+    # --- Write: instruments, effects, levels -------------------------------------------------------
 
     @writer()
     def channel_create(
@@ -408,7 +408,7 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         args = _given(index=index, volume=volume, pan=pan, muted=muted, solo=solo)
         return lynx.write("mixer.set", args, guard)
 
-    # --- Écriture : playlist, transport, historique, document --------------------------------------
+    # --- Write: playlist, transport, history, document ---------------------------------------------
 
     @writer(destructive=True)
     def playlist_edit(
@@ -457,7 +457,7 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
         }
         return lynx.write("project.edit", args, snapshot.guard)
 
-    # --- Hors ligne --------------------------------------------------------------------------------
+    # --- Offline -----------------------------------------------------------------------------------
 
     @writer()
     def export_audio(
@@ -472,7 +472,7 @@ def create_server(session: LynxSession | None = None, read_only: bool = False) -
 
 
 def main() -> None:
-    # La sortie standard est réservée au protocole MCP ; les journaux vont sur la sortie d'erreur.
+    # Standard output is reserved for the MCP protocol; logs go to standard error.
     logging.getLogger("mcp").setLevel(logging.WARNING)
-    read_only = os.environ.get(READ_ONLY_VARIABLE, "").strip().lower() in ("1", "true", "oui")
+    read_only = os.environ.get(READ_ONLY_VARIABLE, "").strip().lower() in ("1", "true", "yes")
     create_server(read_only=read_only).run("stdio")

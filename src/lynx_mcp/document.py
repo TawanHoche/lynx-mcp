@@ -1,4 +1,4 @@
-"""Lecture du document complet (`project.read`) : assemblage vérifié et navigation par pointeur JSON."""
+"""Reading the full document (`project.read`): verified assembly and JSON pointer navigation."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class Snapshot:
 
 
 def fetch(session: LynxSession) -> Snapshot:
-    """Lit toutes les pages d'un même instantané, puis contrôle taille et empreinte avant de décoder."""
+    """Reads every page of one snapshot, then checks size and hash before decoding."""
     page = session.read("project.read", {"limit": PAGE_BYTES})
     snapshot_id, digest, total = page["snapshotId"], page["documentHash"], page["totalBytes"]
     if not 0 < total <= MAX_DOCUMENT_BYTES:
@@ -57,7 +57,7 @@ def fetch(session: LynxSession) -> Snapshot:
 
 
 def view(document: Any, pointer: str) -> dict[str, Any]:
-    """Valeur à l'emplacement demandé, ou son plan si elle est trop longue pour être utile d'un bloc."""
+    """The value at the pointer, or its outline when it is too long to be useful in one block."""
     node = resolve(document, pointer)
     text = json.dumps(node, ensure_ascii=False, separators=(",", ":"))
     if len(text) <= MAX_VIEW_CHARS:
@@ -73,7 +73,7 @@ def view(document: Any, pointer: str) -> dict[str, Any]:
 
 
 def resolve(document: Any, pointer: str) -> Any:
-    """Pointeur JSON (RFC 6901) : "" désigne la racine, ~1 vaut / et ~0 vaut ~."""
+    """JSON pointer (RFC 6901): "" is the root, ~1 means / and ~0 means ~."""
     if pointer and not pointer.startswith("/"):
         raise LynxError("A JSON pointer starts with '/' (or is empty for the root).", "invalid")
     node = document

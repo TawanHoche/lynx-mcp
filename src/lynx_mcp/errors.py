@@ -1,11 +1,11 @@
-"""Erreur unique du paquet : un message lisible, un code et le drapeau « incertain »."""
+"""The package's single error type: a readable message, a code and the "uncertain" flag."""
 
 
 class LynxError(Exception):
-    """Échec d'un échange avec LYNX.
+    """A failed exchange with LYNX.
 
-    `uncertain` vaut True quand une écriture a peut-être été appliquée : il faut relire le projet
-    avant de décider quoi que ce soit, et ne jamais renvoyer la même écriture automatiquement.
+    `uncertain` is True when a write may have been applied: read the project again before deciding
+    anything, and never resend the same write automatically.
     """
 
     def __init__(self, message: str, code: str = "failed", uncertain: bool = False) -> None:

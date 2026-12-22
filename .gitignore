@@ -4,7 +4,7 @@ __pycache__/
 .pytest_cache/
 build/
 dist/
-# Projets et rendus jetables utilisés pour les essais
+# Throwaway projects and renders used for manual checks
 essais/
-# Ne jamais versionner un fichier de découverte LYNX (il contient un jeton)
+# Never commit a LYNX discovery file (it contains a token)
 connection.json

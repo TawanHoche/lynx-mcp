@@ -1,8 +1,8 @@
-"""Garde-fous d'édition : repères de lecture, écritures incertaines et propriété des étapes d'annulation.
+"""Editing safeguards: read guards, uncertain writes and ownership of undo steps.
 
-LYNX exige que chaque écriture cite l'identité du projet, l'époque du contrôle et la révision observées en
-la préparant. La session condense ce triplet dans un « repère » court, rendu par chaque lecture et exigé
-par chaque écriture : une modification ne peut donc viser qu'un état du projet réellement lu.
+LYNX requires every write to quote the project identity, control epoch and revision observed while planning it.
+The session condenses that triple into a short "guard", returned by every read and required by every write: a
+change can therefore only target a project state that was actually read.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ HISTORY_OPERATIONS = ("history.undo", "history.redo")
 
 @dataclass(frozen=True)
 class Observation:
-    """Le triplet d'identité que LYNX joint à toute réponse réussie."""
+    """The identity triple LYNX attaches to every successful response."""
 
     project_id: str
     epoch: str
@@ -57,12 +57,11 @@ class Observation:
 class LynxSession:
     def __init__(self, client: LynxClient | None = None) -> None:
         self._client = client or LynxClient()
-        # Le SDK exécute les outils dans des fils séparés ; LYNX traite une connexion à la fois.
+        # The SDK runs tools in separate threads; LYNX handles one connection at a time.
         self._lock = threading.RLock()
         self._guards: OrderedDict[str, Observation] = OrderedDict()
-        # État du projet laissé par notre dernière modification, et nombre d'étapes qui sont à nous de
-        # part et d'autre. Dès que quelqu'un d'autre modifie le projet, le sommet de l'historique n'est
-        # plus à nous.
+        # Project state left by our last change, and how many steps on either side of it are ours. As soon
+        # as someone else edits the project, the top of the history is no longer ours.
         self._own_tip: Observation | None = None
         self._own_undo = 0
         self._own_redo = 0
@@ -72,7 +71,7 @@ class LynxSession:
             return self._publish(self._client.call(operation, args))
 
     def write(self, operation: str, args: dict[str, Any], guard: str) -> dict[str, Any]:
-        """Envoie une écriture unique, liée à l'observation que désigne `guard`."""
+        """Sends a single write, bound to the observation `guard` refers to."""
         with self._lock:
             before = self.observation(guard)
             result = self._send(operation, {**args, **before.expectations})
@@ -82,12 +81,12 @@ class LynxSession:
             return self._publish(result)
 
     def stop(self) -> dict[str, Any]:
-        """Arrêt d'urgence : LYNX l'accepte même avec un repère périmé."""
+        """Emergency stop: LYNX accepts it even with an expired guard."""
         with self._lock:
             return self._publish(self._send("transport.stop", {}))
 
     def travel(self, operation: str, guard: str, include_user_steps: bool) -> dict[str, Any]:
-        """Annule ou rétablit une étape, en refusant par défaut de toucher à celles de l'utilisateur."""
+        """Undoes or redoes one step, refusing by default to touch the user's own."""
         if operation not in HISTORY_OPERATIONS:
             raise ValueError(operation)
         undo = operation == "history.undo"
@@ -113,7 +112,7 @@ class LynxSession:
             return self._publish(result)
 
     def exclusive(self, work: Callable[[], dict[str, Any]]) -> dict[str, Any]:
-        """Enchaîne plusieurs appels sans qu'un autre outil du serveur s'intercale."""
+        """Chains several calls without another tool of this server getting in between."""
         with self._lock:
             return work()
 
@@ -132,7 +131,7 @@ class LynxSession:
             return self._client.call(operation, args)
         except LynxError as error:
             if error.uncertain:
-                # On ne sait plus où en est le projet : toute écriture suivante exigera une relecture.
+                # The project state is no longer known: any further write will require a new read.
                 self._guards.clear()
                 self._forget_steps()
             elif error.code == "changed":
@@ -140,7 +139,7 @@ class LynxSession:
             raise
 
     def _publish(self, result: dict[str, Any]) -> dict[str, Any]:
-        """Remplace le triplet brut par le repère à citer dans la prochaine écriture."""
+        """Replaces the raw triple with the guard to quote in the next write."""
         seen = Observation.of(result)
         self._guards[seen.guard] = seen
         self._guards.move_to_end(seen.guard)

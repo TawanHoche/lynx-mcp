@@ -1,4 +1,4 @@
-"""Faux LYNX minimal : vraie poignée de main lynx-control/1, projet en mémoire, pannes à la demande."""
+"""Minimal fake LYNX: real lynx-control/1 handshake, in-memory project, failures on demand."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ class FakeLynx:
         self.bpm = 130.0
         self.revision = 7
         self.epoch = "e" * 64
-        self.project_id = "projet-de-test"
+        self.project_id = "test-project"
         self.notes = [full_note(), full_note(start=960, slide=True, futureField=3)]
         self.document = json.dumps({"bpm": 130, "patterns": [{"name": "Élan " * 30000}]}, ensure_ascii=False).encode()
         self.undo: list[tuple[float, list[dict[str, Any]]]] = []

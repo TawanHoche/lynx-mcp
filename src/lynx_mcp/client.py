@@ -1,7 +1,7 @@
-"""Client du protocole lynx-control/1, écrit d'après docs/REMOTE_CONTROL.md du dépôt LYNX SHARE.
+"""Client for the lynx-control/1 protocol, written from docs/REMOTE_CONTROL.md in the LYNX SHARE repository.
 
-Une connexion TCP sur la boucle locale par opération : poignée de main HMAC-SHA-256 mutuelle, une requête
-JSON sur une ligne, une réponse, puis fermeture. Le client ne renvoie jamais une requête de lui-même.
+One loopback TCP connection per operation: a mutual HMAC-SHA-256 handshake, one single-line JSON request, one
+response, then close. The client never resends a request on its own.
 """
 
 from __future__ import annotations
@@ -24,8 +24,8 @@ MAX_HANDSHAKE = 1024
 MAX_MESSAGE = 1024 * 1024
 CONNECT_TIMEOUT = 3.0
 HANDSHAKE_TIMEOUT = 5.0
-# LYNX abandonne une opération courte après 5 s et une longue (plugins, historique, document) après 60 s :
-# on attend un peu plus, pour recevoir sa réponse plutôt que de créer nous-mêmes une incertitude.
+# LYNX gives up on a short operation after 5 s and on a long one (plugins, history, document) after 60 s: wait
+# a little longer, to get its answer rather than create an uncertainty ourselves.
 RESPONSE_TIMEOUT = 75.0
 
 READ_OPERATIONS = frozenset(
@@ -50,7 +50,7 @@ class LynxClient:
         self._locate = locate
 
     def call(self, operation: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Exécute une opération et renvoie son champ `result`."""
+        """Runs one operation and returns its `result` field."""
         writes = operation not in READ_OPERATIONS
         try:
             request = json.dumps(
@@ -93,13 +93,13 @@ class LynxClient:
         raise LynxError(
             str(response.get("error", "Unexpected response from LYNX.")),
             str(response.get("code", "failed")),
-            # Une réponse d'écriture sans verdict clair est traitée comme incertaine.
+            # A write response without a clear verdict is treated as uncertain.
             uncertain=writes and response.get("uncertain", True) is not False,
         )
 
 
 class _Lines:
-    """Lecture ligne par ligne, bornée en taille et en temps."""
+    """Line-by-line reading, bounded in size and time."""
 
     def __init__(self, connection: socket.socket) -> None:
         self._connection = connection

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lynx-mcp"
 version = "0.1.0"
-description = "Serveur MCP local (non officiel) pour lire et modifier le projet ouvert dans LYNX SHARE"
+description = "Unofficial local MCP server to read and edit the project open in LYNX SHARE"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

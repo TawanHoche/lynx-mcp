@@ -1,3 +1,3 @@
-"""Serveur MCP local pour LYNX SHARE, au-dessus de l'API Remote Control (lynx-control/1)."""
+"""Local MCP server for LYNX SHARE, on top of its Remote Control API (lynx-control/1)."""
 
 __version__ = "0.1.0"

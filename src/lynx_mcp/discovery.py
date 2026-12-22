@@ -1,8 +1,8 @@
-"""Localise et lit le fichier de découverte de LYNX (`control/connection.json`).
+"""Locates and reads the LYNX discovery file (`control/connection.json`).
 
-Ce fichier contient un jeton secret. Il n'est accepté que s'il s'agit d'un fichier ordinaire (ni lien
-ni point de réanalyse) appartenant à l'utilisateur courant et lisible par lui seul. Les contrôles et la
-lecture passent par le même descripteur, pour qu'un échange de fichier entre les deux soit sans effet.
+This file holds a secret token. It is only accepted if it is a regular file (neither a link nor a reparse
+point), owned by the current user and readable by no one else. The checks and the read go through the same
+handle, so swapping the file between the two has no effect.
 """
 
 from __future__ import annotations
@@ -32,12 +32,12 @@ class Discovery:
     port: int
     pid: int
     app_version: str
-    # Le jeton n'apparaît jamais dans repr(), donc jamais dans une trace ou un journal.
+    # The token never shows in repr(), so never in a traceback or a log.
     token: str = field(repr=False)
 
 
 def candidate_paths() -> list[Path]:
-    """Emplacements possibles du fichier, du plus explicite au plus général."""
+    """Possible locations of the file, from the most explicit to the most general."""
     override = os.environ.get("LYNX_CONTROL_DISCOVERY")
     if override:
         path = Path(override)
@@ -49,7 +49,7 @@ def candidate_paths() -> list[Path]:
     if sys.platform == "win32":
         paths = []
         if local := os.environ.get("LOCALAPPDATA"):
-            # Version Microsoft Store : le dossier Roaming est redirigé dans celui du paquet.
+            # Microsoft Store build: the Roaming folder is redirected into the package's own folder.
             packages = sorted(Path(local, "Packages").glob(STORE_PACKAGE_PREFIX + "*"))
             paths += [package / "LocalCache" / "Roaming" / record for package in packages]
         if roaming := os.environ.get("APPDATA"):
@@ -61,7 +61,7 @@ def candidate_paths() -> list[Path]:
 
 
 def find() -> Discovery:
-    """Renvoie la découverte du LYNX en cours d'exécution, ou explique pourquoi il est injoignable."""
+    """Returns the discovery record of the running LYNX, or explains why it cannot be reached."""
     present = [path for path in candidate_paths() if os.path.lexists(path)]
     if not present:
         raise LynxError(
@@ -84,7 +84,7 @@ def find() -> Discovery:
 
 
 def load(path: Path) -> Discovery:
-    """Lit et valide un fichier de découverte privé."""
+    """Reads and validates a private discovery file."""
     try:
         raw = _read_private_windows(path) if sys.platform == "win32" else _read_private_posix(path)
     except OSError as error:
@@ -94,7 +94,7 @@ def load(path: Path) -> Discovery:
     try:
         record = json.loads(raw.decode("utf-8"))
     except (ValueError, RecursionError):
-        # `from None` : le contenu du fichier (donc le jeton) ne doit pas suivre l'exception.
+        # `from None`: the file's content (hence the token) must not travel with the exception.
         raise _invalid("unreadable JSON") from None
     if not isinstance(record, dict):
         raise _invalid("unexpected JSON")
@@ -179,7 +179,7 @@ def _read_private_windows(path: Path) -> bytes:
 
 
 def _is_lynx_process(pid: int) -> bool:
-    """Un fichier resté après un plantage ne doit pas nous envoyer vers un processus étranger."""
+    """A file left behind by a crash must not send us to an unrelated process."""
     if sys.platform != "win32":
         try:
             os.kill(pid, 0)
