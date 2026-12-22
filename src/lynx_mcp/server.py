@@ -83,7 +83,7 @@ class PatchOperation(StrictModel):
 
 
 def _given(**values: Any) -> dict[str, Any]:
-    """Arguments facultatifs : seuls ceux qui sont fournis partent vers LYNX."""
+    """Optional arguments: only the ones that were given are sent to LYNX."""
     return {name: value for name, value in values.items() if value is not None}
 
 
